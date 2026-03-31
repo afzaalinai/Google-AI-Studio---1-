@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the Seven Hands task management system.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique identifier for the user." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "displayName": { "type": "string", "description": "The user's display name." },
+        "role": { "type": "string", "enum": ["admin", "super-user", "user"], "description": "The user's role in the system." },
+        "teamId": { "type": "string", "description": "The ID of the team the user belongs to." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the user was created." }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "A group of users working together.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique identifier for the team." },
+        "name": { "type": "string", "description": "The name of the team." },
+        "superUserId": { "type": "string", "description": "The ID of the super user who manages this team." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the team was created." }
+      },
+      "required": ["id", "name", "superUserId", "createdAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A specific unit of work assigned to a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique identifier for the task." },
+        "title": { "type": "string", "description": "The title of the task." },
+        "description": { "type": "string", "description": "A detailed description of the task." },
+        "assignedTo": { "type": "string", "description": "The ID of the user assigned to the task." },
+        "teamId": { "type": "string", "description": "The ID of the team the task belongs to." },
+        "status": { "type": "string", "enum": ["pending", "in-progress", "completed"], "description": "The current status of the task." },
+        "totalTimeLogged": { "type": "number", "description": "The total time logged on this task in minutes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the task was created." }
+      },
+      "required": ["id", "title", "assignedTo", "teamId", "status", "createdAt"]
+    },
+    "TimeLog": {
+      "title": "TimeLog",
+      "description": "A log of time spent on a specific task.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique identifier for the time log." },
+        "taskId": { "type": "string", "description": "The ID of the task being logged." },
+        "userId": { "type": "string", "description": "The ID of the user who logged the time." },
+        "duration": { "type": "number", "description": "The duration of the log in minutes." },
+        "comment": { "type": "string", "description": "A comment about the work done." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the time log was created." }
+      },
+      "required": ["id", "taskId", "userId", "duration", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "User profiles." },
+    "/teams/{teamId}": { "schema": "Team", "description": "Team definitions." },
+    "/tasks/{taskId}": { "schema": "Task", "description": "Task definitions." },
+    "/timeLogs/{logId}": { "schema": "TimeLog", "description": "Time logs for tasks." }
+  }
+}

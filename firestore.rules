@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - displayName: string (optional)
+    //   - role: string (required, enum: ["admin", "super-user", "user"])
+    //   - teamId: string (optional)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: teams
+    // Document ID: {teamId}
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required)
+    //   - superUserId: string (required)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: tasks
+    // Document ID: {taskId}
+    // Fields:
+    //   - id: string (required)
+    //   - title: string (required)
+    //   - description: string (optional)
+    //   - assignedTo: string (required)
+    //   - teamId: string (required)
+    //   - status: string (required, enum: ["pending", "in-progress", "completed"])
+    //   - totalTimeLogged: number (required)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: timeLogs
+    // Document ID: {logId}
+    // Fields:
+    //   - id: string (required)
+    //   - taskId: string (required)
+    //   - userId: string (required)
+    //   - duration: number (required)
+    //   - comment: string (optional)
+    //   - createdAt: timestamp (required)
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        getUserData().role == 'admin' ||
+        (request.auth.token.email == "afzaalinai@gmail.com" && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isSuperUser() {
+      return isAuthenticated() && getUserData().role == 'super-user';
+    }
+
+    function isTeamMember(teamId) {
+      return isAuthenticated() && getUserData().teamId == teamId;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+             data.uid is string &&
+             data.email is string &&
+             data.role in ['admin', 'super-user', 'user'] &&
+             (data.createdAt is timestamp || data.createdAt == null);
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll(['id', 'name', 'superUserId', 'createdAt']) &&
+             data.id is string &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.superUserId is string &&
+             (data.createdAt is timestamp || data.createdAt == null);
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['id', 'title', 'assignedTo', 'teamId', 'status', 'totalTimeLogged', 'createdAt']) &&
+             data.id is string &&
+             data.title is string && data.title.size() > 0 &&
+             data.assignedTo is string &&
+             data.teamId is string &&
+             data.status in ['pending', 'in-progress', 'completed'] &&
+             data.totalTimeLogged is number &&
+             (data.createdAt is timestamp || data.createdAt == null) &&
+             (!('description' in data) || data.description is string) &&
+             (!('attachments' in data) || data.attachments is list);
+    }
+
+    function isValidTimeLog(data) {
+      return data.keys().hasAll(['id', 'taskId', 'userId', 'duration', 'createdAt']) &&
+             data.id is string &&
+             data.taskId is string &&
+             data.userId is string &&
+             data.duration is number && data.duration > 0 &&
+             (data.createdAt is timestamp || data.createdAt == null) &&
+             (!('comment' in data) || (data.comment is string && data.comment.size() < 1000));
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['id', 'taskId', 'userId', 'text', 'createdAt']) &&
+             data.id is string &&
+             data.taskId is string &&
+             data.userId is string &&
+             data.text is string && data.text.size() > 0 &&
+             (data.createdAt is timestamp || data.createdAt == null || data.createdAt == request.time);
+    }
+
+    // Collection Rules
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && (isOwner(userId) || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (isOwner(userId) || isAdmin());
+    }
+
+    match /teams/{teamId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidTeam(request.resource.data);
+      allow update: if (isAdmin() || (isSuperUser() && isOwner(resource.data.superUserId))) && isValidTeam(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isAuthenticated();
+      allow create: if (isAdmin() || isSuperUser()) && isValidTask(request.resource.data);
+      allow update: if (isAdmin() || isSuperUser() || isOwner(resource.data.assignedTo)) && isValidTask(request.resource.data);
+      allow delete: if isAdmin() || isSuperUser();
+    }
+
+    match /comments/{commentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidComment(request.resource.data) && isOwner(request.resource.data.userId);
+      allow delete: if isAdmin() || (isAuthenticated() && isOwner(resource.data.userId));
+    }
+
+    match /timeLogs/{logId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidTimeLog(request.resource.data) && isOwner(request.resource.data.userId);
+      allow update: if isAuthenticated() && isValidTimeLog(request.resource.data) && isOwner(resource.data.userId);
+      allow delete: if isAdmin() || isOwner(resource.data.userId);
+    }
+  }
+}
